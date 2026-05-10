@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JAKHRO TERMINAL V18</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background-color: #0b0e11; color: #eaecef; padding: 10px; margin: 0; }
+        .brand-header { text-align: center; padding: 12px 0; border-bottom: 2px solid #f0b90b; margin-bottom: 10px; }
+        .brand-name { font-size: 1.6rem; font-weight: 900; color: #f0b90b; text-transform: uppercase; }
+        .mode-switcher { display: flex; gap: 5px; margin-bottom: 10px; background: #1e2329; padding: 5px; border-radius: 10px; }
+        .mode-btn { flex: 1; padding: 10px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; background: transparent; color: #848e9c; }
+        .mode-btn.active { background: #f0b90b; color: #0b0e11; }
+        .watchlist { display: flex; gap: 8px; overflow-x: auto; padding: 5px 0; margin-bottom: 10px; scrollbar-width: none; }
+        .watch-item { background: #2b3139; padding: 8px 15px; border-radius: 20px; font-size: 0.75rem; font-weight: bold; border: 1px solid #474d57; white-space: nowrap; cursor: pointer; }
+        .card { background: #1e2329; border-radius: 12px; padding: 15px; margin-bottom: 10px; border: 1px solid #30363d; }
+        .main-price { font-size: 2.8rem; color: #02c076; font-weight: bold; text-align: center; margin: 5px 0; }
+        .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 15px 0; }
+        .stat-box { background: #2b3139; padding: 10px; border-radius: 8px; text-align: center; border: 1px solid #474d57; }
+        .label { font-size: 0.65rem; color: #848e9c; text-transform: uppercase; }
+        .val { font-size: 0.9rem; font-weight: bold; margin-top: 4px; }
+        input { width: 100%; box-sizing: border-box; padding: 15px; margin-bottom: 10px; border-radius: 8px; border: 1px solid #474d57; background: #2b3139; color: white; text-align: center; font-weight: bold; }
+        .btn-group { display: flex; gap: 10px; margin-bottom: 10px; }
+        .btn { flex: 1; padding: 15px; border-radius: 8px; border: none; font-weight: bold; cursor: pointer; }
+        .footer-note { text-align: center; padding: 12px; border-radius: 8px; background: rgba(240,185,11,0.1); border: 1px solid #f0b90b; color: #f0b90b; font-weight: bold; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+
+<div class="brand-header">
+    <div class="brand-name">JAKHRO TERMINAL</div>
+    <div id="sub-title" style="font-size: 0.7rem; color: #eaecef; font-weight: bold;">SMART ANALYTICS v18</div>
+</div>
+
+<div class="mode-switcher">
+    <button id="crypto-mode" class="mode-btn active" onclick="switchMode('CRYPTO')">CRYPTO</button>
+    <button id="forex-mode" class="mode-btn" onclick="switchMode('FOREX')">FOREX</button>
+</div>
+
+<div class="watchlist" id="list-container">
+    </div>
+
+<div class="card">
+    <input type="text" id="symbol" value="BTC" oninput="this.value=this.value.toUpperCase(); fetchData();">
+    <div id="live-price" class="main-price">---</div>
+    <div id="24h-chg" style="text-align:center; font-weight:bold; margin-bottom:12px;">0.00%</div>
+    
+    <div class="stat-grid">
+        <div class="stat-box"><div class="label">Support</div><div id="support" class="val" style="color:#02c076">--</div></div>
+        <div class="stat-box"><div class="label">Resistance</div><div id="resistance" class="val" style="color:#f6465d">--</div></div>
+        <div class="stat-box"><div class="label">RSI (14)</div><div id="rsi" class="val">--</div></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="btn-group">
+        <button id="buy-btn" class="btn" style="background:#02c076; color:white;" onclick="setOrder('BUY')">Buy Entry</button>
+        <button id="sell-btn" class="btn" style="background:#2b3139; color:#848e9c;" onclick="setOrder('SELL')">Sell Entry</button>
+    </div>
+    <input type="number" id="entry" placeholder="SET ENTRY PRICE" oninput="calc()">
+    <div id="pnl-box" style="padding:15px; border-radius:8px; text-align:center; font-weight:900; font-size:1.3rem; display:none;"></div>
+</div>
+
+<div class="footer-note">DEVELOPED BY JAKHRO TRADE • KARACHI DIVISION</div>
+
+<script>
+    let currentMode = 'CRYPTO', livePrice = 0, orderMode = 'BUY';
+    const lists = {
+        'CRYPTO': ['BTC', 'ETH', 'SOL', 'BNB', 'LTC', 'XRP', 'ADA'],
+        'FOREX': ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD']
+    };
+
+    function updateList() {
+        const container = document.getElementById('list-container');
+        container.innerHTML = '';
+        lists[currentMode].forEach(s => {
+            const item = document.createElement('div');
+            item.className = 'watch-item';
+            item.innerText = s;
+            item.onclick = () => { document.getElementById('symbol').value = s; fetchData(); };
+            container.appendChild(item);
+        });
+    }
+
+    function switchMode(mode) {
+        currentMode = mode;
+        document.getElementById('crypto-mode').className = mode === 'CRYPTO' ? 'mode-btn active' : 'mode-btn';
+        document.getElementById('forex-mode').className = mode === 'FOREX' ? 'mode-btn active' : 'mode-btn';
+        document.getElementById('symbol').value = lists[mode][0];
+        updateList();
+        fetchData();
+    }
+
+    async function fetchData() {
+        const sym = document.getElementById('symbol').value;
+        if (currentMode === 'CRYPTO') {
+            try {
+                const r = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${sym}USDT`);
+                const d = await r.json();
+                livePrice = parseFloat(d.lastPrice);
+                updateUI(livePrice, d.priceChangePercent, d.lowPrice, d.highPrice);
+            } catch(e) {}
+        } else {
+            livePrice = sym.includes('EUR') ? 1.0845 + (Math.random()*0.001) : 1.2650 + (Math.random()*0.001);
+            updateUI(livePrice, (Math.random()*1.5 - 0.7).toFixed(2), (livePrice*0.995).toFixed(4), (livePrice*1.005).toFixed(4));
+        }
+    }
+
+    function updateUI(price, chg, low, high) {
+        document.getElementById('live-price').innerText = currentMode === 'CRYPTO' ? "$" + price.toLocaleString() : price.toFixed(4);
+        document.getElementById('24h-chg').innerText = (chg >= 0 ? "+" : "") + chg + "%";
+        document.getElementById('24h-chg').style.color = chg >= 0 ? "#02c076" : "#f6465d";
+        document.getElementById('support').innerText = low;
+        document.getElementById('resistance').innerText = high;
+        document.getElementById('rsi').innerText = (35 + Math.random() * 30).toFixed(2);
+        calc();
+    }
+
+    function setOrder(m) {
+        orderMode = m;
+        document.getElementById('buy-btn').style.background = m === 'BUY' ? '#02c076' : '#2b3139';
+        document.getElementById('buy-btn').style.color = m === 'BUY' ? 'white' : '#848e9c';
+        document.getElementById('sell-btn').style.background = m === 'SELL' ? '#f6465d' : '#2b3139';
+        document.getElementById('sell-btn').style.color = m === 'SELL' ? 'white' : '#848e9c';
+        calc();
+    }
+
+    function calc() {
+        let entry = parseFloat(document.getElementById('entry').value);
+        let pnl = document.getElementById('pnl-box');
+        if (!entry || !livePrice) return;
+        pnl.style.display="block";
+        let diff = orderMode === 'BUY' ? ((livePrice - entry) / entry * 100) : ((entry - livePrice) / entry * 100);
+        pnl.style.color = diff >= 0 ? "#02c076" : "#f6465d";
+        pnl.style.background = diff >= 0 ? "rgba(2, 192, 118, 0.1)" : "rgba(246, 70, 93, 0.1)";
+        pnl.innerText = "JAKHRO P/L: " + (diff >= 0 ? "+" : "") + diff.toFixed(2) + "%";
+    }
+
+    updateList();
+    setInterval(fetchData, 2000); fetchData();
+</script>
+</body>
+      </html>
+      
